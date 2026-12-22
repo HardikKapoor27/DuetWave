@@ -38,14 +38,15 @@ canvas{width:100%;height:110px;display:block;margin-top:12px}a{color:var(--hot)}
 <body>
 <div id="gate">
   <img class="logo" src="logo.webp" alt="DuetWave. Listen, connect, together">
-  <p>Queue YouTube songs, stay in sync and chat.</p>
+  
+  <p class="about">Listen together, wherever you are. Queue YouTube songs, stay in sync, chat and talk by voice, sing karaoke and play emoji song games. Enter your name and a room code, then share the code with your person.</p>
   <input id="name" placeholder="Your name" maxlength="20">
   <input id="code" placeholder="Room code" maxlength="20">
   <input id="pw" type="password" placeholder="Room password (optional)">
   <button class="go" id="join">Join room</button>
 </div>
 <header>
-  <img class="mark" src="mark.webp" alt=""><h1 id="title">Duetwave</h1>
+  <img class="mark" src="logo.webp" alt="DuetWave"><h1 id="title">Duetwave</h1>
   <small id="status">Connecting…</small>
   <button id="invite">Copy invite link</button>
 </header>
@@ -134,7 +135,7 @@ function connect(){
 }
 const status=(n=conns.size+1)=>$('status').textContent=isHost?n+' listening (you host)':'Connected';
 const cast=m=>{conns.forEach((_,c)=>c.open&&c.send(m));receive(m)};
-const send=m=>{m.name=me;isHost?handle(m):hostConn?.open&&hostConn.send(m)};
+let send=m=>{m.name=me;isHost?handle(m):hostConn?.open&&hostConn.send(m)};
 const sys=text=>cast({t:'chat',sys:true,text});
 
 /* Host only: apply an action, then tell everyone */
@@ -184,7 +185,7 @@ function addLine(m){
 }
 
 /* Player */
-window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('yt',{playerVars:{controls:0,playsinline:1,rel:0},events:{
+window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('yt',{playerVars:{controls:1,playsinline:1,rel:0},events:{
   onReady:()=>{ready=true;player.setVolume($('vol').value);sync()},
   onStateChange:e=>{if(e.data===0&&isHost)send({t:'act',a:'next'})},
   onError:()=>{sys('A song could not be played here');if(isHost)send({t:'act',a:'next'})}
@@ -194,8 +195,8 @@ function sync(){
   const s=current();
   if(!s){player.stopVideo();loaded='';return}
   if(loaded!==s.id){loaded=s.id;player[S.playing?'loadVideoById':'cueVideoById']({videoId:s.v,startSeconds:now()});return}
-  if(Math.abs(player.getCurrentTime()-now())>1.5)player.seekTo(now(),true);
   const st=player.getPlayerState();
+  if((st===1||st===2)&&Math.abs(player.getCurrentTime()-now())>1.5)player.seekTo(now(),true);
   if(S.playing&&st!==1&&st!==3&&st!==0)player.playVideo();
   if(!S.playing&&st===1)player.pauseVideo();
 }
@@ -258,8 +259,8 @@ $('join').onclick=()=>{
   $('title').textContent='Duetwave '+room;$('gate').hidden=true;render();showFavs();connect();
 };
 const theme=v=>{const [a,b]=v.split(',');document.documentElement.style.setProperty('--bg',a);document.documentElement.style.setProperty('--panel',b)};
-$('theme2').value=store.get('theme2')||$('theme2').options[0].value;theme($('theme2').value);
-$('theme2').onchange=e=>{theme(e.target.value);store.set('theme2',e.target.value)};
+$('theme').value=store.get('theme2')||$('theme').options[0].value;theme($('theme').value);
+$('theme').onchange=e=>{theme(e.target.value);store.set('theme2',e.target.value)};
 /* Playback-driven animation: YouTube does not expose its audio, so this is not beat detection */
 const cv=$('viz'),g=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let level=.1;
@@ -282,5 +283,6 @@ requestAnimationFrame(draw);
 <script src="pro.js"></script>
 <script src="video.js"></script>
 <script src="ui.js"></script>
+<script src="ux.js"></script>
 </body>
 </html>
