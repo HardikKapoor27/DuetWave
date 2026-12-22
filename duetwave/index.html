@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duetwave: listen together</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#17245c;--panel:#20307a;--ink:#f4f6ff;--dim:#aeb8ea;--hot:#ffc53d;--pink:#ff7ab6}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 'Bricolage Grotesque',system-ui,sans-serif;padding:16px}
+button,input,select{font:inherit;border-radius:8px;border:1px solid #5465bd;background:transparent;color:inherit;padding:8px 12px}
+button{cursor:pointer}button.go{background:var(--hot);border-color:var(--hot);color:#17245c;font-weight:800}
+:focus-visible{outline:3px solid var(--pink)}
+input{min-width:0;flex:1}option{color:#000}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:28px;font-weight:800;margin-right:auto}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:16px}
+h2{font-size:18px;margin-bottom:8px}
+#stage{aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}#stage iframe{width:100%;height:100%;border:0}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+#seek{width:100%;accent-color:var(--hot);padding:0}
+li{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #3b4b9e;list-style:none}
+ul{padding:0}li span{flex:1;overflow-wrap:anywhere}li.on span{color:var(--hot);font-weight:800}
+small{color:var(--dim)}
+#log{height:340px;overflow-y:auto;overflow-wrap:anywhere}
+#log p{margin:6px 0}#log p.sys{color:var(--dim);font-size:13px}#log b{color:var(--hot)}
+.float{position:fixed;bottom:0;font-size:36px;pointer-events:none;animation:up 2.5s ease-out forwards}
+@keyframes up{to{transform:translateY(-70vh);opacity:0}}
+canvas{width:100%;height:110px;display:block;margin-top:12px}a{color:var(--hot)}
+#gate{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;gap:12px;padding:24px;z-index:9}
+#gate[hidden]{display:none}#gate h1{font-size:clamp(40px,9vw,80px);line-height:1}
+</style>
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#03010f"><link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div id="gate">
+  <img class="logo" src="logo.webp" alt="DuetWave. Listen, connect, together">
+  <p>Queue YouTube songs, stay in sync and chat.</p>
+  <input id="name" placeholder="Your name" maxlength="20">
+  <input id="code" placeholder="Room code" maxlength="20">
+  <input id="pw" type="password" placeholder="Room password (optional)">
+  <button class="go" id="join">Join room</button>
+</div>
+<header>
+  <img class="mark" src="mark.webp" alt=""><h1 id="title">Duetwave</h1>
+  <small id="status">Connecting…</small>
+  <button id="invite">Copy invite link</button>
+</header>
+<main>
+<div>
+  <section><h2>Your account</h2>
+    <div class="row" id="auth"><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Account password"><button id="signin">Sign in</button><button id="signup">Create account</button></div>
+    <small id="who">Accounts are off until config.js is filled in.</small>
+    <div class="row"><button id="hist">Saved history</button><button id="wrapped">Our Wrapped</button><button id="lyrics">Find lyrics</button></div><div id="saved" style="max-height:240px;overflow:auto"></div></section>
+  <section><h2>Guess the song</h2><div class="row"><input id="clue" placeholder="Emoji clue"><input id="answer" placeholder="Secret answer"><button id="quiz">Start round</button></div><small>Friends guess in chat. Your tab checks the answers.</small></section>
+  <div id="stage"><div id="yt"></div></div>
+  <canvas id="viz" aria-hidden="true"></canvas>
+  <section>
+    <input type="range" id="seek" min="0" max="100" value="0" aria-label="Seek">
+    <div class="row">
+      <button data-a="prev">Previous</button>
+      <button class="go" data-a="toggle" id="toggle">Play</button>
+      <button data-a="next">Next</button>
+      <button data-a="shuffle">Shuffle</button>
+      <button data-a="repeat" id="repeat">Repeat off</button>
+      <button data-a="skip" id="skip">Vote to skip</button><small id="time"></small>
+    </div>
+    <div class="row">
+      <select id="mode" aria-label="Visualizer"><option>Bars</option><option>Waves</option><option>Circle</option></select><select id="theme" aria-label="Theme"><option value="#03010f,#120c2e">Midnight</option><option value="#12021a,#2a0c3d">Plum</option><option value="#010b14,#07213a">Lagoon</option></select><label>Volume <input type="range" id="vol" value="70"></label>
+      <select id="sleep" aria-label="Sleep timer"><option value="0">No sleep timer</option><option value="15">Sleep in 15 min</option><option value="30">Sleep in 30 min</option><option value="60">Sleep in 60 min</option></select>
+    </div>
+  </section>
+  <section>
+    <h2>Queue</h2>
+    <div class="row"><input id="url" placeholder="Paste a music link"><input id="note" placeholder="Dedication (optional)" maxlength="80"><button class="go" id="add">Add song</button></div>
+    <ul id="queue"></ul>
+  </section>
+  <section><h2>Favourites</h2><ul id="favs"></ul></section>
+  <section><h2>Together</h2><p id="stats"></p></section>
+</div>
+<div>
+  <section>
+    <h2>Chat</h2>
+    <div class="row"><button id="rec">Record voice message</button><button id="voice">Join voice chat</button><button id="mute" hidden>Mute</button></div><div id="audios"></div>
+    <div id="log" aria-live="polite"></div>
+    <small id="typing">&nbsp;</small>
+    <div class="row"><input id="msg" placeholder="Say something" maxlength="500"><button class="go" id="send">Send</button></div>
+    <div class="row" id="react"></div>
+    <div class="row"><button id="moment">Share this moment</button></div>
+  </section>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text??'';if(cls)e.className=cls;return e};
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let room=new URLSearchParams(location.search).get('room')||'SONG-'+Math.floor(1000+Math.random()*9000);
+$('code').value=room;$('name').value=store.get('name')||'';
+
+let S={queue:[],idx:0,playing:false,pos:0,repeat:false,skips:[],plays:0,secs:0},at=Date.now();
+let roomKey='',me,peer,isHost=false,hostConn,conns=new Map(),player,ready=false,loaded='',seeking=false,log=[];
+
+const now=()=>S.pos+(S.playing?(Date.now()-at)/1000:0);
+const current=()=>S.queue[S.idx];
+const snapshot=()=>({t:'state',S:{...S,pos:now(),people:[me,...conns.values()]}});
+function apply(n){S=n;at=Date.now();render();sync()}
+
+/* Connection: the first person in a room hosts it, everyone else connects to them */
+function connect(){
+  const hostId='duetwave-'+room+roomKey;
+  peer=new Peer(hostId);
+  peer.on('open',()=>{isHost=true;at=Date.now();status();sys(me+' is hosting the room')});
+  peer.on('connection',c=>{
+    c.on('open',()=>{conns.set(c,'Guest');c.send({t:'log',log});c.send(snapshot())});
+    c.on('data',m=>handle(m,c));
+    c.on('close',()=>{const n=conns.get(c);conns.delete(c);sys(n+' left');status()});
+  });
+  peer.on('error',e=>{
+    if(e.type!=='unavailable-id'){$('status').textContent='Connection problem. Reload to retry.';return}
+    peer.destroy();peer=new Peer();
+    peer.on('open',()=>{
+      hostConn=peer.connect(hostId,{reliable:true});
+      hostConn.on('open',()=>{isHost=false;hostConn.send({t:'hello',name:me});status()});
+      hostConn.on('data',receive);
+      hostConn.on('close',()=>{$('status').textContent='Host left. Reconnecting…';S.pos=now();at=Date.now();peer.destroy();setTimeout(connect,1000+Math.random()*3000)});
+    });
+    peer.on('error',()=>{peer.destroy();setTimeout(connect,3000)});
+  });
+}
+const status=(n=conns.size+1)=>$('status').textContent=isHost?n+' listening (you host)':'Connected';
+const cast=m=>{conns.forEach((_,c)=>c.open&&c.send(m));receive(m)};
+const send=m=>{m.name=me;isHost?handle(m):hostConn?.open&&hostConn.send(m)};
+const sys=text=>cast({t:'chat',sys:true,text});
+
+/* Host only: apply an action, then tell everyone */
+function handle(m,c){
+  if(m.t==='hello'){conns.set(c,m.name);sys(m.name+' joined');status();return}
+  if(m.t==='chat'||m.t==='react'||m.t==='typing'||m.t==='voice'){cast(m);return}
+  if(m.t!=='act')return;
+  const q=S.queue,cur=current();
+  S.pos=now();at=Date.now();
+  const go=i=>{S.idx=i;S.skips=[];S.plays++;S.pos=0;S.playing=true};
+  const i=q.findIndex(s=>s.id===m.id);
+  switch(m.a){
+    case 'add':if(q.slice(S.idx).some(s=>s.v===m.song.v)){sys('That song is already in the queue');break}q.push(m.song);if(q.length===1)go(0);else if(!S.playing&&S.ended)go(q.length-1);S.ended=false;sys(m.name+' added a song');break;
+    case 'skip':if(!S.skips.includes(m.name))S.skips.push(m.name);
+      if(S.skips.length>(conns.size+1)/2){S.skips=[];if(S.idx<q.length-1)go(S.idx+1);else{S.playing=false;S.ended=true}}break;
+    case 'toggle':S.playing=!S.playing;break;
+    case 'seek':S.pos=m.pos;break;
+    case 'next':if(S.idx<q.length-1)go(S.idx+1);else if(S.repeat)go(0);else{S.playing=false;S.ended=true}break;
+    case 'prev':go(Math.max(0,S.idx-1));break;
+    case 'jump':if(i>=0)go(i);break;
+    case 'repeat':S.repeat=!S.repeat;break;
+    case 'shuffle':{const rest=q.splice(S.idx+1);rest.sort(()=>Math.random()-.5);q.push(...rest);break}
+    case 'vote':if(i>=0){const v=q[i].votes;v.includes(m.name)?v.splice(v.indexOf(m.name),1):v.push(m.name);
+      const rest=q.splice(S.idx+1).sort((a,b)=>b.votes.length-a.votes.length);q.push(...rest)}break;
+    case 'remove':if(i>=0){q.splice(i,1);if(i<S.idx)S.idx--;else if(q[S.idx]!==cur){S.pos=0;if(S.idx>=q.length){S.idx=Math.max(0,q.length-1);S.playing=false}}}break;
+  }
+  cast(snapshot());
+}
+
+/* Everyone: show what the host sends */
+let typingTimer;
+function receive(m){
+  if(m.t==='state')apply(m.S);
+  if(m.t==='log'){log=[];$('log').replaceChildren();m.log.forEach(addLine)}
+  if(m.t==='chat')addLine(m);
+  if(m.t==='react'){const f=el('div',m.emoji,'float');f.style.left=10+Math.random()*80+'%';document.body.append(f);setTimeout(()=>f.remove(),2500)}
+  if(m.t==='typing'&&m.name!==me){$('typing').textContent=m.name+' is typing…';clearTimeout(typingTimer);typingTimer=setTimeout(()=>$('typing').textContent='\u00a0',1500)}
+}
+function addLine(m){
+  log.push(m);if(log.length>200)log.shift();
+  const p=el('p','',m.sys?'sys':'');
+  if(!m.sys)p.append(el('b',m.name+' '));
+  p.append(m.text);
+  if(m.link?.startsWith('https://')){const a=el('a',' Open song');a.href=m.link;a.target='_blank';a.rel='noopener noreferrer';p.append(a)}
+  if(m.moment){const b=el('button',' Play from '+fmt(m.moment.pos));b.onclick=()=>{act('jump',{id:m.moment.id});act('seek',{pos:m.moment.pos})};p.append(' ',b)}
+  $('log').append(p);$('log').scrollTop=1e9;
+}
+
+/* Player */
+window.onYouTubeIframeAPIReady=()=>{player=new YT.Player('yt',{playerVars:{controls:0,playsinline:1,rel:0},events:{
+  onReady:()=>{ready=true;player.setVolume($('vol').value);sync()},
+  onStateChange:e=>{if(e.data===0&&isHost)send({t:'act',a:'next'})},
+  onError:()=>{sys('A song could not be played here');if(isHost)send({t:'act',a:'next'})}
+}})};
+function sync(){
+  if(!ready)return;
+  const s=current();
+  if(!s){player.stopVideo();loaded='';return}
+  if(loaded!==s.id){loaded=s.id;player[S.playing?'loadVideoById':'cueVideoById']({videoId:s.v,startSeconds:now()});return}
+  if(Math.abs(player.getCurrentTime()-now())>1.5)player.seekTo(now(),true);
+  const st=player.getPlayerState();
+  if(S.playing&&st!==1&&st!==3&&st!==0)player.playVideo();
+  if(!S.playing&&st===1)player.pauseVideo();
+}
+
+/* Interface */
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const act=(a,x={})=>send({t:'act',a,...x});
+function render(){
+  $('toggle').textContent=S.playing?'Pause':'Play';
+  $('repeat').textContent=S.repeat?'Repeat on':'Repeat off';
+  $('queue').replaceChildren(...S.queue.map((s,i)=>{
+    const li=el('li','',i===S.idx?'on':''),name=el('span',s.title);
+    name.append(el('br'),el('small','Added by '+s.by+(s.note?': '+s.note:'')));
+    const btn=(t,a)=>{const b=el('button',t);b.onclick=()=>act(a,{id:s.id});return b};
+    const fav=el('button',favs.some(f=>f.v===s.v)?'♥':'♡');fav.setAttribute('aria-label','Favourite');fav.onclick=()=>toggleFav(s);
+    li.append(name,fav,btn('Play','jump'),btn('▲ '+s.votes.length,'vote'),btn('Remove','remove'));return li;
+  }));
+  $('skip').textContent='Vote to skip'+(S.skips?.length?' ('+S.skips.length+')':'');
+  $('stats').textContent=(S.people?.join(', ')||me)+'. '+(S.plays||0)+' songs played, '+Math.floor((S.secs||0)/60)+' minutes of listening.';
+  if(!S.queue.length)$('queue').append(el('li','No songs yet. Paste a YouTube link above.'));
+}
+let favs=[];try{favs=JSON.parse(store.get('favs'))||[]}catch{}
+function toggleFav(s){const i=favs.findIndex(f=>f.v===s.v);i<0?favs.push({v:s.v,title:s.title}):favs.splice(i,1);store.set('favs',JSON.stringify(favs));render();showFavs()}
+function showFavs(){$('favs').replaceChildren(...favs.map(f=>{const li=el('li'),a=el('button','Add'),x=el('button','Remove');a.onclick=()=>act('add',{song:{...f,id:f.v+Date.now(),by:me,note:'',votes:[]}});x.onclick=()=>toggleFav(f);li.append(el('span',f.title),a,x);return li}));if(!favs.length)$('favs').append(el('li','Tap ♡ on a queued song to keep it here.'))}
+async function add(){
+  const v=$('url').value.match(/(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([\w-]{11})/)?.[1];
+  if(!v){
+    let u;try{u=new URL($('url').value.trim())}catch{}
+    const host=u?.hostname||'',names={'spotify.com':'Spotify','soundcloud.com':'SoundCloud','music.apple.com':'Apple Music','jiosaavn.com':'JioSaavn','gaana.com':'Gaana'};
+    const d=Object.keys(names).find(k=>host===k||host.endsWith('.'+k));
+    $('url').value='';
+    if(d&&u.protocol==='https:')send({t:'chat',text:'shared a '+names[d]+' song.',link:u.href});
+    else $('url').placeholder='Link not recognised. Try another';
+    return}
+  $('url').value='';
+  let title='YouTube song '+v;
+  try{title=(await (await fetch('https://noembed.com/embed?url=https://youtu.be/'+v)).json()).title||title}catch{}
+  act('add',{song:{id:v+Date.now(),v,title,by:me,note:$('note').value.trim(),votes:[]}});$('note').value='';
+}
+function chat(){const text=$('msg').value.trim();if(!text)return;send({t:'chat',text});$('msg').value=''}
+$('add').onclick=add;$('send').onclick=chat;
+$('url').onkeydown=e=>e.key==='Enter'&&add();
+$('msg').onkeydown=e=>e.key==='Enter'&&chat();
+let lastType=0;$('msg').oninput=()=>{if(Date.now()-lastType>1000){lastType=Date.now();send({t:'typing'})}};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>act(b.dataset.a));
+['❤️','🔥','😂','🥹','💃','👏'].forEach(emoji=>{const b=el('button',emoji);b.onclick=()=>send({t:'react',emoji});$('react').append(b)});
+$('moment').onclick=()=>{const s=current();if(s)send({t:'chat',text:'loves this part of '+s.title,moment:{id:s.id,pos:now()}})};
+$('seek').oninput=()=>seeking=true;
+$('seek').onchange=()=>{seeking=false;if(ready)act('seek',{pos:$('seek').value/100*player.getDuration()})};
+$('vol').oninput=()=>ready&&player.setVolume($('vol').value);
+let sleepTimer;$('sleep').onchange=e=>{clearTimeout(sleepTimer);if(+e.target.value)sleepTimer=setTimeout(()=>{ready&&player.mute();$('vol').value=0},e.target.value*60000)};
+$('vol').addEventListener('input',()=>ready&&player.unMute());
+$('invite').onclick=async()=>{const link=location.origin+location.pathname+'?room='+room;try{await navigator.clipboard.writeText(link);$('invite').textContent='Link copied'}catch{$('invite').textContent=link}};
+setInterval(()=>{if(!ready||!current())return;const d=player.getDuration()||0;$('time').textContent=fmt(player.getCurrentTime()||0)+' / '+fmt(d);if(!seeking&&d)$('seek').value=now()/d*100},500);
+setInterval(()=>{if(isHost){if(S.playing)S.secs+=4;cast(snapshot())}else sync()},4000);
+$('join').onclick=()=>{
+  me=$('name').value.trim()||'Listener';store.set('name',me);
+  room=$('code').value.trim().toUpperCase().replace(/[^A-Z0-9-]/g,'')||room;
+  history.replaceState(null,'','?room='+room);
+  $('title').textContent='Duetwave '+room;$('gate').hidden=true;render();showFavs();connect();
+};
+const theme=v=>{const [a,b]=v.split(',');document.documentElement.style.setProperty('--bg',a);document.documentElement.style.setProperty('--panel',b)};
+$('theme2').value=store.get('theme2')||$('theme2').options[0].value;theme($('theme2').value);
+$('theme2').onchange=e=>{theme(e.target.value);store.set('theme2',e.target.value)};
+/* Playback-driven animation: YouTube does not expose its audio, so this is not beat detection */
+const cv=$('viz'),g=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let level=.1;
+function draw(ms){
+  const w=cv.width=cv.clientWidth,h=cv.height=110,t=still?0:ms/1000,mode=$('mode').value;
+  level+=((S.playing?1:.1)-level)*.05;
+  const amp=i=>level*(.25+.75*Math.abs(Math.sin(t*2.3+i*.55)*Math.cos(t*1.1+i*.23)));
+  g.strokeStyle='#d63cff';g.lineWidth=4;g.lineCap='round';
+  const line=(a,b,c,d)=>{g.beginPath();g.moveTo(a,b);g.lineTo(c,d);g.stroke()};
+  if(mode==='Bars')for(let i=0,x=4;x<w;i++,x+=9)line(x,h/2-amp(i)*50,x,h/2+amp(i)*50);
+  else if(mode==='Waves')for(let k=0;k<3;k++){g.strokeStyle=['#38bdf8','#d63cff','#ff5fd2'][k];g.beginPath();for(let x=0;x<=w;x+=6)g.lineTo(x,h/2+Math.sin(x/40+t*(2+k))*level*(40-k*10));g.stroke()}
+  else for(let i=0;i<64;i++){const a=i/64*Math.PI*2,c=Math.cos(a),n=Math.sin(a),e=24+amp(i)*28;line(w/2+c*22,h/2+n*22,w/2+c*e,h/2+n*e)}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="extras.js"></script>
+<script src="pro.js"></script>
+<script src="video.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
